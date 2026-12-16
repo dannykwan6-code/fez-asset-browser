@@ -7,6 +7,7 @@
  * (blobs are re-attached by sha256/filename — see README).
  */
 import type { AssetEntry } from './types';
+import { normalizeEntry } from './catalog';
 
 const LS_KEY = 'fez-asset-browser-catalog-v1';
 const DB_NAME = 'fez-asset-browser';
@@ -25,7 +26,27 @@ export function loadCatalog(): AssetEntry[] | null {
     const raw = localStorage.getItem(LS_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as AssetEntry[]) : null;
+    if (!Array.isArray(parsed)) return null;
+    // Validate the persisted catalog instead of trusting its shape blindly:
+    // enum fields are checked (a poisoned/corrupt value defaults safely
+    // instead of reaching the DOM), while trust:'local' preserves the
+    // human CONFIRMED/VERIFIED record and hasFile that only this browser's
+    // own catalog can legitimately hold. File/manifest import never uses
+    // this path (see catalog.ts trust boundary).
+    const errors: string[] = [];
+    const entries: AssetEntry[] = [];
+    const seen = new Set<string>();
+    parsed.forEach((rawEntry, i) => {
+      const entry = normalizeEntry(rawEntry, i, errors, { trust: 'local' });
+      if (!entry || seen.has(entry.id)) return;
+      seen.add(entry.id);
+      entries.push(entry);
+    });
+    if (errors.length) console.warn('catalog load validation:', errors);
+    // A non-empty stored catalog that yields nothing valid is corrupt:
+    // fall back to the seed catalog rather than an empty one.
+    if (parsed.length > 0 && entries.length === 0) return null;
+    return entries;
   } catch {
     return null;
   }

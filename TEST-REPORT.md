@@ -64,3 +64,24 @@
 
 見 README「已知限制」：.gltf 外部資源、DDS 非 DXT 格式只記 metadata、配對套圖係辨認輔助、
 本機儲存綁瀏覽器/profile/origin、未真機驗證。
+
+## P1 安全修復（2026-12-16，本次變更重跑）
+
+- Fail-before：新 regression tests 對舊 code 10 fail / 43 pass。
+- `npm test`：**63/63 passed**（41 既有 + 22 新增 trust-boundary/html-escape）。
+- `npm run build`：exit 0。
+- `node scripts/verify-security.mjs`（port 4179）：**13/13 passed** — 偽造 CONFIRMED/VERIFIED 降級＋警告、XSS payload 只作文字（無元素/屬性/執行）、搜尋＋點擊選取正常、本機 CONFIRMED 再匯入保留。
+- `node scripts/verify.mjs`：**27/27 passed**，零 console/page error。
+- 未測：用戶 Windows/Dell 真機、真 M009 manifest、非 Chromium 瀏覽器。限制：全新空目錄匯入唔保留 CONFIRMED/VERIFIED，要人手再確認（見 docs/LIMITATIONS-AND-UNTESTED.md）。
+- 待獨立審核，P1 未宣告正式關閉。
+
+## P1 修復第二輪（2026-12-16，總監 REQUEST CHANGES 後重跑）
+
+- 修復：`mergeCatalog()` VERIFIED 保留加 `!identityConflict` 閘門；identity conflict 時唔 fallback 本機配對貼圖、唔繼承本機 hasFile/版本/hash。
+- Fail-before：3 個新 conflict regression tests 對 PR head code **3 failed / 63 passed**（全部錯誤保留 VERIFIED）。
+- `npm test`：**67/67 passed**（63 既有 + 4 新增）。
+- `npm run build`：exit 0。
+- `node scripts/verify-security.mjs`：**13/13 passed**；`node scripts/verify.mjs`：**27/27 passed**，零 console/page error。
+- Manually verified：無，UI NOT TESTED MANUALLY。未測：Windows/Dell 真機、真 M009 manifest、非 Chromium；XSS payload 屬代表性覆蓋，唔係窮舉。
+- 限制：localStorage 係 same-origin trust store，唔係對同源 script 執行／人手竄改嘅密碼學證明；邊界針對匯入 manifest 聲稱，唔針對已攻陷 origin/profile。
+- 待獨立再審核，P1 未宣告正式關閉。

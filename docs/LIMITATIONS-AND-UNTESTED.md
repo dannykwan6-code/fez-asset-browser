@@ -28,6 +28,23 @@ unconfirmed; nothing here is invented.
   multi-user collaboration. Catalog JSON export contains metadata only, not
   file bodies; original GLB/PNG files must be backed up separately.
 
+- **Import trust boundary (P1-A repair, 2026-12-16):** CONFIRMED/VERIFIED in an
+  imported JSON file are claims, not proof. They are downgraded to CANDIDATE
+  with a warning and retained only against a matching existing locally-confirmed
+  entry. Importing an export into a fresh empty catalog / new browser profile
+  therefore loses CONFIRMED/VERIFIED until a human re-confirms; this is
+  unavoidable without a forgeable in-file marker. Local re-import into the
+  catalog that holds the human confirmation retains both states, and import
+  never lowers a local confirmation (only explicit in-app action does).
+  Retention requires no identity conflict (same name, same sample flag, no
+  conflicting `originalSha256`) and, for VERIFIED, the same paired texture;
+  on identity conflict neither CONFIRMED nor VERIFIED is retained and local
+  file attachment/versions/hashes are not inherited by the conflicting record.
+  Note: `localStorage` is a same-origin trust store, not cryptographic proof
+  against arbitrary same-origin script execution or manual storage tampering.
+  This boundary defends against imported-manifest claims; it is not a
+  security boundary against a compromised origin or browser profile.
+
 ## Untested / unconfirmed
 
 - **Not verified on the user's Windows/Dell machine** (prior delivery evidence,
@@ -38,3 +55,7 @@ unconfirmed; nothing here is invented.
 - Behaviour with very large models/textures, IndexedDB quota exhaustion, and
   non-Chromium browsers: unconfirmed — no evidence in README/TEST-REPORT.
 - Long-term storage durability across browser updates: unconfirmed.
+- UI: **NOT TESTED MANUALLY** for the P1 repair (director review,
+  2026-12-16). XSS payload coverage is representative, not an exhaustive
+  corpus; the director's source review found no obvious unescaped
+  `innerHTML` sink, which is a review finding, not proof of absence.

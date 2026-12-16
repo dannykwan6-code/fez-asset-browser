@@ -10,6 +10,8 @@ src/main.ts                 UI wiring, import pipeline, autotest (?autotest=1)
 src/types.ts                Data model: AssetEntry, AssetVersion, IdentityStatus
                             (UNKNOWN/CANDIDATE/CONFIRMED), PairingStatus
                             (VERIFIED/CANDIDATE/UNKNOWN), catalog/manifest types
+src/html.ts                 Escaped HTML builders for every innerHTML sink
+                            (P1-B: external strings escaped in text + attribute context)
 src/catalog.ts              Pure logic: seed candidates, search/filter, pairing
                             suggestion (name similarity caps at CANDIDATE),
                             version append/select, JSON export/import + merge,
@@ -29,7 +31,11 @@ src/viewer.ts               Three.js viewer: orbit, view presets, wireframe,
                             comparison dual view + camera sync, paired-texture apply
 src/style.css               UI styling
 tests/catalog.test.ts       Vitest: catalog/pairing/version/manifest/CSV logic
+tests/trust-boundary.test.ts Vitest: P1-A forged CONFIRMED/VERIFIED, local retention
+tests/html-escape.test.ts   Vitest: P1-B payload escaping for all HTML builders
 tests/dds-sha-adapters.test.ts  Vitest: DDS, SHA-256 vectors, adapter classification
+scripts/verify-security.mjs P1 browser regression: forged status + XSS payload
+                            import, search/select, local-confirmation retention (port 4179)
 scripts/verify.mjs          Headless-browser verification (screenshots, real
                             reload persistence, autotest) against production build
 scripts/record-demo.mjs     Demo-video recording script

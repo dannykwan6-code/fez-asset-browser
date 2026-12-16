@@ -43,7 +43,7 @@ Production build：`npm run build`（輸出 `dist/`），預覽 `npm run preview
    UI 分別標示「原始 SHA-256」/「轉換檔 SHA-256」。轉換產物記 `derivedFrom` + `conversionTool` + `conversionVersion`；
    唔知就係 **UNKNOWN**（null），永不虛構。種子候選原始 SHA 保持 null，直至 manifest/用戶提供。
 2. **配對狀態**：每對模型↔貼圖有 `VERIFIED / CANDIDATE / UNKNOWN`。名稱相似自動建議**最多 CANDIDATE**；
-   只有用戶明確操作先可以 VERIFIED。狀態會顯示、持久化、入 JSON/CSV、匯入還原。
+   只有用戶明確操作先可以 VERIFIED。狀態會顯示、持久化、入 JSON/CSV。**信任邊界**：匯入 JSON/manifest 入面嘅 CONFIRMED/VERIFIED 只係聲稱，唔係證明 — 匯入時會降級 CANDIDATE 並警告，只有同本機已有嘅人手確認紀錄吻合先保留；匯入去全新空目錄要人手再確認。
 3. **重複匯入唔靜默覆蓋**：同名/同條目再匯入不同內容 → 建立**新版本**（v2、v3…），舊版連 SHA/大小/時間保留；
    右邊「版本歷史」可預覽任一版，亦可與目前版並排比較。**相同內容**再匯入會明確去重通知，唔建新版本（設計決定）。
 4. **真持久化**：收藏、標籤、目錄、配對狀態、版本、provenance 全部持久化，reload 同 JSON 匯出→匯入後保留（有 autotest + 真 reload 驗證）。

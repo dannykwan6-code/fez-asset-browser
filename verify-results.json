@@ -96,9 +96,24 @@
       "detail": "A=autotest-model B=m_gswd08"
     },
     {
-      "name": "autotest: 匯出 JSON → 清空 → 重新匯入還原",
+      "name": "autotest: 偽造 CONFIRMED/VERIFIED 被降級 CANDIDATE 並有警告",
       "pass": true,
-      "detail": "count 12→12 fav=true pairing=VERIFIED versions=2"
+      "detail": "identity=CANDIDATE pairing=CANDIDATE"
+    },
+    {
+      "name": "autotest: 惡意 manifest 字串只作文字顯示（無注入元素/事件）",
+      "pass": true,
+      "detail": "injected=none xss=undefined"
+    },
+    {
+      "name": "autotest: 匯出再匯入同一目錄：本機 VERIFIED 保留",
+      "pass": true,
+      "detail": "pairing=VERIFIED"
+    },
+    {
+      "name": "autotest: 匯出 JSON → 清空 → 重新匯入還原（VERIFIED 降級 CANDIDATE 待人手再確認）",
+      "pass": true,
+      "detail": "count 12→12 fav=true pairing=CANDIDATE versions=2"
     },
     {
       "name": "autotest: 還原後來源/身份/原始與轉換 SHA 分離保留",

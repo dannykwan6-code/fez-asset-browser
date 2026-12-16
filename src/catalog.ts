@@ -353,7 +353,11 @@ export function exportCatalog(entries: AssetEntry[]): CatalogFile {
       'derivativeSha256 (converted GLB/PNG) are separate fields, preserved verbatim — never conflate them. ' +
       'Entries with sample=true are procedural samples, NOT FEZ assets. ' +
       'File blobs are not embedded; re-attach files by matching derivativeSha256/originalFilename. ' +
-      'Pairing status VERIFIED means a human verified it; CANDIDATE/UNKNOWN do not.',
+      'Pairing status VERIFIED means a human verified it; CANDIDATE/UNKNOWN do not. ' +
+      'Trust boundary: CONFIRMED/VERIFIED in this file are CLAIMS, not proof — on import they are ' +
+      'downgraded to CANDIDATE unless they match an existing locally-confirmed entry in the ' +
+      'receiving catalog (same id, no identity conflict, same paired texture). Importing into a ' +
+      'fresh empty catalog therefore requires a human to re-confirm.',
     entries: entries.map((e) => ({ ...e, tags: [...e.tags], versions: e.versions.map((v) => ({ ...v })) })),
   };
 }
@@ -377,7 +381,25 @@ export function isValidSha256(value: unknown): value is string {
  * except that a bad sha256 is dropped to null with an error note so one bad
  * field does not nuke the whole import.
  */
-export function normalizeEntry(raw: unknown, index: number, errors: string[]): AssetEntry | null {
+export interface NormalizeOptions {
+  /**
+   * 'external' (default): data from a file/manifest — CONFIRMED/VERIFIED
+   * claims are downgraded to CANDIDATE with a warning, because a JSON field
+   * cannot prove a human confirmed anything.
+   * 'local': this browser's own persisted catalog (localStorage), which is
+   * the human-confirmation record itself — statuses and hasFile are kept.
+   * Never use 'local' for file/manifest data.
+   */
+  trust?: 'external' | 'local';
+}
+
+export function normalizeEntry(
+  raw: unknown,
+  index: number,
+  errors: string[],
+  options: NormalizeOptions = {},
+): AssetEntry | null {
+  const trustLocal = options.trust === 'local';
   if (typeof raw !== 'object' || raw === null) {
     errors.push(`entries[${index}]: not an object`);
     return null;
@@ -400,6 +422,14 @@ export function normalizeEntry(raw: unknown, index: number, errors: string[]): A
   if (r.identityStatus !== undefined) {
     if (typeof r.identityStatus === 'string' && (IDENTITY_STATUSES as string[]).includes(r.identityStatus)) {
       identityStatus = r.identityStatus as IdentityStatus;
+      if (identityStatus === 'CONFIRMED' && !trustLocal) {
+        identityStatus = 'CANDIDATE';
+        errors.push(
+          `entries[${index}] "${name}": identityStatus CONFIRMED from an external file is not trusted ` +
+            '(a JSON field cannot prove human confirmation); downgraded to CANDIDATE. It is retained ' +
+            'only if it matches an existing locally-confirmed entry, otherwise a human must re-confirm.',
+        );
+      }
     } else {
       errors.push(
         `entries[${index}] "${name}": invalid identityStatus ${JSON.stringify(r.identityStatus)} (kept UNKNOWN)`,
@@ -421,10 +451,19 @@ export function normalizeEntry(raw: unknown, index: number, errors: string[]): A
   if (r.pairingStatus !== undefined) {
     if (typeof r.pairingStatus === 'string' && (PAIRING_STATUSES as string[]).includes(r.pairingStatus)) {
       pairingStatus = r.pairingStatus as PairingStatus;
+      if (pairingStatus === 'VERIFIED' && !trustLocal) {
+        pairingStatus = 'CANDIDATE';
+        errors.push(
+          `entries[${index}] "${name}": pairingStatus VERIFIED from an external file is not trusted ` +
+            '(a JSON field cannot prove human verification); downgraded to CANDIDATE. It is retained ' +
+            'only if it matches an existing locally-verified pairing with the same texture.',
+        );
+      }
     } else {
       errors.push(`entries[${index}] "${name}": invalid pairingStatus ${JSON.stringify(r.pairingStatus)} (kept UNKNOWN)`);
     }
   }
+  const entryId = typeof r.id === 'string' && r.id ? r.id : newId();
   const versions: AssetVersion[] = [];
   if (Array.isArray(r.versions)) {
     for (const rawV of r.versions as unknown[]) {
@@ -439,15 +478,19 @@ export function normalizeEntry(raw: unknown, index: number, errors: string[]): A
         version: vnum,
         filename: v.filename,
         derivativeSha256: (v.derivativeSha256 as string).toLowerCase(),
-        sizeBytes: typeof v.sizeBytes === 'number' ? v.sizeBytes : 0,
+        sizeBytes: typeof v.sizeBytes === 'number' && Number.isFinite(v.sizeBytes) && v.sizeBytes >= 0 ? v.sizeBytes : 0,
         format: typeof v.format === 'string' ? v.format : '未知',
         importedAt: typeof v.importedAt === 'string' ? v.importedAt : new Date().toISOString(),
-        blobKey: typeof v.blobKey === 'string' ? v.blobKey : '',
-        partCount: typeof v.partCount === 'number' ? v.partCount : null,
-        vertexCount: typeof v.vertexCount === 'number' ? v.vertexCount : null,
-        triangleCount: typeof v.triangleCount === 'number' ? v.triangleCount : null,
-        width: typeof v.width === 'number' ? v.width : null,
-        height: typeof v.height === 'number' ? v.height : null,
+        // External data must not point at another entry's IndexedDB blob:
+        // regenerate the conventional key. Legitimate exports use exactly
+        // this convention (appendVersion/blobKeyFor), so round-trips keep
+        // working; only the trusted local record keeps its stored key.
+        blobKey: trustLocal && typeof v.blobKey === 'string' ? v.blobKey : blobKeyFor(entryId, vnum),
+        partCount: typeof v.partCount === 'number' && Number.isFinite(v.partCount) && v.partCount >= 0 ? v.partCount : null,
+        vertexCount: typeof v.vertexCount === 'number' && Number.isFinite(v.vertexCount) && v.vertexCount >= 0 ? v.vertexCount : null,
+        triangleCount: typeof v.triangleCount === 'number' && Number.isFinite(v.triangleCount) && v.triangleCount >= 0 ? v.triangleCount : null,
+        width: typeof v.width === 'number' && Number.isFinite(v.width) && v.width >= 0 ? v.width : null,
+        height: typeof v.height === 'number' && Number.isFinite(v.height) && v.height >= 0 ? v.height : null,
         dxtFormat: typeof v.dxtFormat === 'string' ? v.dxtFormat : null,
       });
     }
@@ -459,8 +502,15 @@ export function normalizeEntry(raw: unknown, index: number, errors: string[]): A
     ? r.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
     : [];
 
+  const claimedCurrent = num(r.currentVersion);
+  const currentVersion =
+    claimedCurrent !== null && versions.some((v) => v.version === claimedCurrent)
+      ? claimedCurrent
+      : versions.length
+        ? versions[versions.length - 1].version
+        : 0;
   return blankEntry({
-    id: str(r.id) ?? newId(),
+    id: entryId,
     name,
     originalFilename: str(r.originalFilename),
     type,
@@ -475,7 +525,7 @@ export function normalizeEntry(raw: unknown, index: number, errors: string[]): A
     conversionVersion: str(r.conversionVersion),
     pairingStatus,
     versions,
-    currentVersion: num(r.currentVersion) ?? (versions.length ? versions[versions.length - 1].version : 0),
+    currentVersion,
     sizeBytes: num(r.sizeBytes),
     format: str(r.format),
     pairedTextureId: str(r.pairedTextureId),
@@ -488,7 +538,7 @@ export function normalizeEntry(raw: unknown, index: number, errors: string[]): A
     // A catalog file carries metadata only; blobs live in IndexedDB on the
     // machine that imported them. hasFile is therefore reset on import
     // unless this is a procedural sample (which needs no file).
-    hasFile: false,
+    hasFile: trustLocal && r.hasFile === true,
     sample: r.sample === true,
     sampleKind: str(r.sampleKind),
     note: typeof r.note === 'string' ? r.note : '',
@@ -549,14 +599,56 @@ export function parseCatalogOrManifest(data: unknown): ValidationResult {
  * exported catalog restores favorites/tags/identity without duplicating,
  * and an M009 manifest can enrich the seeded candidate entries.
  * Existing local file attachment (hasFile) is preserved on merge.
+ *
+ * TRUST BOUNDARY (P1-A): `incoming` is untrusted. CONFIRMED / VERIFIED are
+ * human-confirmation states and can never be created by imported data:
+ *  - An incoming CONFIRMED/VERIFIED claim is capped at CANDIDATE here as
+ *    defense in depth (parseCatalogOrManifest already caps it), with a
+ *    warning appended to `warnings`.
+ *  - The ONLY way a merged entry ends up CONFIRMED is that the EXISTING
+ *    local entry already was CONFIRMED and the incoming record does not
+ *    conflict with its identity (same name, same sample flag, and no
+ *    conflicting originalSha256). Import never lowers a local human
+ *    confirmation; only an explicit in-app user action can do that.
+ *  - The ONLY way a merged entry ends up VERIFIED is that the existing
+ *    local entry already was VERIFIED for the SAME pairedTextureId AND
+ *    the incoming record does not conflict with its identity.
+ *    Verification never transfers to a different texture, and never
+ *    survives a name/sample/originalSha256 conflict — including when
+ *    pairedTextureId is omitted and would otherwise fall back to the
+ *    local texture. On identity conflict the merged entry also does
+ *    not inherit local file attachment, versions, or hashes: local
+ *    evidence must not be re-attributed to a conflicting identity.
+ * Consequence (documented limitation): importing an export into a fresh
+ * empty catalog cannot retain CONFIRMED/VERIFIED — there is no local
+ * human-confirmation record to match against, and a marker inside the
+ * JSON would be forgeable. A human must re-confirm in that case.
  */
-export function mergeCatalog(current: AssetEntry[], incoming: AssetEntry[]): AssetEntry[] {
+export function mergeCatalog(
+  current: AssetEntry[],
+  incoming: AssetEntry[],
+  warnings: string[] = [],
+): AssetEntry[] {
   const result = current.map((e) => ({ ...e, tags: [...e.tags], versions: e.versions.map((v) => ({ ...v })) }));
   for (const inc of incoming) {
-    const idx =
-      result.findIndex((e) => e.id === inc.id) ??
-      -1;
-    const byId = idx >= 0 ? idx : -1;
+    // Cap untrusted human-confirmation claims regardless of caller.
+    let incIdentity = inc.identityStatus;
+    if (incIdentity === 'CONFIRMED') {
+      incIdentity = 'CANDIDATE';
+      warnings.push(
+        `"${inc.name}": incoming identityStatus CONFIRMED is not trusted; capped at CANDIDATE ` +
+          'unless it matches an existing locally-confirmed entry.',
+      );
+    }
+    let incPairing = inc.pairingStatus;
+    if (incPairing === 'VERIFIED') {
+      incPairing = 'CANDIDATE';
+      warnings.push(
+        `"${inc.name}": incoming pairingStatus VERIFIED is not trusted; capped at CANDIDATE ` +
+          'unless it matches an existing locally-verified pairing with the same texture.',
+      );
+    }
+    const byId = result.findIndex((e) => e.id === inc.id);
     const byNameSha =
       byId >= 0
         ? byId
@@ -567,29 +659,85 @@ export function mergeCatalog(current: AssetEntry[], incoming: AssetEntry[]): Ass
       byNameSha >= 0 ? byNameSha : result.findIndex((e) => e.name === inc.name && e.sample === inc.sample);
     if (byName >= 0) {
       const existing = result[byName];
+      const identityConflict =
+        existing.name !== inc.name ||
+        existing.sample !== inc.sample ||
+        (existing.originalSha256 !== null &&
+          inc.originalSha256 !== null &&
+          existing.originalSha256 !== inc.originalSha256);
+      if (
+        (existing.identityStatus === 'CONFIRMED' || existing.pairingStatus === 'VERIFIED') &&
+        identityConflict
+      ) {
+        warnings.push(
+          `"${inc.name}": incoming record conflicts with the locally confirmed entry "${existing.name}" ` +
+            '(name/sample/originalSha256 mismatch); CONFIRMED/VERIFIED were NOT transferred.',
+        );
+      }
+      const identityStatus: IdentityStatus =
+        existing.identityStatus === 'CONFIRMED' && !identityConflict ? 'CONFIRMED' : incIdentity;
+      // On identity conflict, do not fall back to the local paired texture:
+      // the local pairing (and its VERIFIED state) belongs to the local
+      // identity, not to this conflicting incoming record.
+      const pairedTextureId =
+        inc.pairedTextureId ?? (identityConflict ? null : existing.pairedTextureId);
+      let pairingStatus: PairingStatus;
+      if (!pairedTextureId) {
+        pairingStatus = 'UNKNOWN';
+      } else if (
+        !identityConflict &&
+        existing.pairingStatus === 'VERIFIED' &&
+        pairedTextureId === existing.pairedTextureId
+      ) {
+        pairingStatus = 'VERIFIED';
+      } else if (
+        !identityConflict &&
+        inc.pairedTextureId === null &&
+        pairedTextureId === existing.pairedTextureId
+      ) {
+        // Incoming record says nothing about pairing: keep the local state.
+        pairingStatus = existing.pairingStatus;
+      } else {
+        pairingStatus = incPairing;
+      }
       result[byName] = {
         ...inc,
         id: existing.id,
-        hasFile: existing.hasFile,
+        identityStatus,
+        // Local file evidence is not inherited by a conflicting identity.
+        hasFile: identityConflict ? false : existing.hasFile,
         // Keep the more specific provenance: an attached-file source beats
         // the generic "awaiting file" seed source, and vice versa.
         source:
-          existing.hasFile && inc.source === M009_SOURCE ? existing.source : inc.source,
-        pairedTextureId: inc.pairedTextureId ?? existing.pairedTextureId,
-        pairingStatus:
-          inc.pairedTextureId || existing.pairedTextureId
-            ? inc.pairingStatus !== 'UNKNOWN'
-              ? inc.pairingStatus
-              : existing.pairingStatus
-            : 'UNKNOWN',
-        // Never lose local versions or a known original hash on merge.
-        versions: existing.versions.length >= inc.versions.length ? existing.versions : inc.versions,
-        currentVersion: existing.hasFile ? existing.currentVersion : inc.currentVersion,
-        originalSha256: inc.originalSha256 ?? existing.originalSha256,
-        derivativeSha256: existing.hasFile ? existing.derivativeSha256 : inc.derivativeSha256,
+          !identityConflict && existing.hasFile && inc.source === M009_SOURCE
+            ? existing.source
+            : inc.source,
+        pairedTextureId,
+        pairingStatus,
+        // Never lose local versions or a known original hash on merge —
+        // unless the incoming identity conflicts, in which case local
+        // versions/hashes must not be re-attributed to it.
+        versions: identityConflict
+          ? inc.versions
+          : existing.versions.length >= inc.versions.length
+            ? existing.versions
+            : inc.versions,
+        currentVersion:
+          !identityConflict && existing.hasFile ? existing.currentVersion : inc.currentVersion,
+        originalSha256: identityConflict
+          ? inc.originalSha256
+          : (inc.originalSha256 ?? existing.originalSha256),
+        derivativeSha256:
+          !identityConflict && existing.hasFile ? existing.derivativeSha256 : inc.derivativeSha256,
       };
     } else {
-      result.push({ ...inc, tags: [...inc.tags], versions: inc.versions.map((v) => ({ ...v })) });
+      result.push({
+        ...inc,
+        identityStatus: incIdentity,
+        pairingStatus: inc.pairedTextureId ? incPairing : 'UNKNOWN',
+        tags: [...inc.tags],
+        versions: inc.versions.map((v) => ({ ...v })),
+      });
     }
   }
   return result;
@@ -629,7 +777,10 @@ const CSV_COLUMNS: Array<keyof AssetEntry> = [
 
 function csvCell(value: unknown): string {
   if (value === null || value === undefined) return '';
-  const s = Array.isArray(value) ? value.join(';') : String(value);
+  let s = Array.isArray(value) ? value.join(';') : String(value);
+  // Spreadsheet formula injection: a manifest-supplied cell starting with
+  // =, +, -, @ (or tab/CR) must not execute when the CSV is opened.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

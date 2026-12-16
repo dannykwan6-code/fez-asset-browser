@@ -67,6 +67,96 @@ zero VERIFIED pairings / CONFIRMED identities, `.gltf` external resources
 unsupported, DDS preview limited to DXT1/3/5, paired-texture preview is a
 recognition aid only, persistence bound to browser/profile/origin, no cloud sync.
 
+## P1 security repair evidence (2026-12-16, this change)
+
+### Implemented
+
+- P1-A: `normalizeEntry` (external trust) downgrades CONFIRMED→CANDIDATE and
+  VERIFIED→CANDIDATE with warnings; `mergeCatalog` caps incoming claims as
+  defense in depth and restores CONFIRMED/VERIFIED only from a matching
+  existing local record (identity conflict or different paired texture blocks
+  transfer); import warnings are surfaced in the UI status message.
+  `loadCatalog` validates the persisted catalog (`trust:'local'` preserves the
+  human record + `hasFile`, invalid enums default safely).
+- P1-B: new `src/html.ts` escaped builders used by every `innerHTML` sink in
+  `src/main.ts` (catalog cards incl. `data-id`, badges incl. format/dxtFormat,
+  inspector meta, pairing/compare/source `<option>`s, tag chips, version rows,
+  comparison table, autotest list). Remaining interpolations are numeric or
+  internal enums, also escaped where they reach attributes.
+- Adjacent: external `blobKey` regeneration, `currentVersion`/version numeric
+  clamping, CSV formula-injection guard.
+
+### Unit-tested (rerun for this change, 2026-12-16 HKT)
+
+- Fail-before: new regression tests against the old code — 10 failed / 43 passed.
+- `npm test` after the fix — exit 0, **63 passed (63)**, 4 files
+  (41 pre-existing + 22 new: trust-boundary 14, html-escape 8). One pre-existing
+  test was updated to the strengthened semantics (file alone downgrades
+  VERIFIED; merge into the locally-verified catalog retains it).
+
+### Browser-tested (rerun for this change, headless Chromium, production build)
+
+- `npm run build` — exit 0.
+- `node scripts/verify-security.mjs` (own preview port 4179) — **13/13 passed**:
+  forged CONFIRMED/VERIFIED downgraded with warning; payload id/name/source/
+  format/dxtFormat/tags created no element, no `on*` attribute, no execution;
+  payload shown as literal text; search + click-selection work for the payload
+  entry and for a normal candidate; locally CONFIRMED entry survives re-import;
+  zero console/page errors.
+- `node scripts/verify.mjs` (existing suite incl. extended autotest) —
+  **27/27 passed**, zero console/page errors, incl. real reload persistence,
+  forged-status downgrade, XSS-payload-as-text, same-catalog VERIFIED
+  retention, and wipe→re-import VERIFIED→CANDIDATE downgrade.
+
+### Manually verified
+
+- None for this change (no human/browser-manual check performed).
+
+### Not tested
+
+- User's Windows/Dell machine; real M009 manifests/assets (none available);
+  non-Chromium browsers. Payload coverage is representative (attribute
+  breakout, tag, script, svg/iframe, event-handler), not an exhaustive
+  XSS corpus.
+
+### Limitations
+
+- Fresh-empty-catalog import cannot retain CONFIRMED/VERIFIED (see
+  `docs/LIMITATIONS-AND-UNTESTED.md`); human re-confirmation is required.
+- Template HTML with systematic escaping is used instead of a full DOM-API
+  rewrite, to avoid UI refactor; every interpolation is escaped and pinned
+  by `tests/html-escape.test.ts`.
+
+### Round 2 — director REQUEST CHANGES fix (2026-12-16, PR #1 review 7761607418)
+
+- Implemented: `mergeCatalog()` VERIFIED retention is now gated on
+  `!identityConflict` as well as the same paired texture. Adjacent-branch
+  audit: the keep-local-pairing branch is gated the same way, the
+  paired-texture fallback to the local texture no longer applies on identity
+  conflict, and a conflicting incoming record no longer inherits local
+  `hasFile`, versions, `currentVersion`, original/derivative hashes, or
+  attached-file source provenance.
+- Unit-tested (this round): fail-before — the 3 new conflict regression
+  tests (conflicting originalSha256 + omitted pairedTextureId; conflicting
+  name + same id/texture; conflicting sample + same id/texture) failed on
+  the PR head code, **3 failed / 63 passed**, each retaining VERIFIED.
+  After the fix `npm test` — exit 0, **67 passed (67)**, 4 files
+  (63 prior + 4 new, incl. no-inheritance of local file/versions/hashes).
+  Negative controls retained: no-conflict same-texture VERIFIED/CONFIRMED
+  still preserved; normal candidate import unchanged.
+- Browser-tested (this round, headless Chromium, production build):
+  `npm run build` exit 0; `node scripts/verify-security.mjs` **13/13**;
+  `node scripts/verify.mjs` **27/27**, zero console/page errors.
+- Manually verified: none. UI **NOT TESTED MANUALLY**.
+- Not tested: user's Windows/Dell machine; real M009 manifests/assets;
+  non-Chromium browsers. Director source review found no obvious unescaped
+  `innerHTML` sink (P1-B); payload coverage remains representative, not
+  exhaustive.
+- Limitations: `localStorage` is a same-origin trust store, not
+  cryptographic proof against same-origin script execution or manual
+  storage tampering; the boundary is against imported-manifest claims, not
+  a compromised origin/profile. Fresh-empty-catalog limitation unchanged.
+
 ## NOT UPLOADED binary inventory
 
 The following binary files exist in the local source directory but are excluded
