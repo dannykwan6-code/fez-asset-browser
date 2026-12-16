@@ -121,14 +121,19 @@ describe('pairing status', () => {
     expect(entries[0].pairingStatus).not.toBe('VERIFIED');
   });
 
-  it('only explicit setPairingStatus produces VERIFIED, and it round-trips', () => {
+  it('only explicit setPairingStatus produces VERIFIED; the file alone cannot re-create it', () => {
     const model = blankEntry({ id: 'm1', name: 'm_gswd08', type: 'weapon', pairedTextureId: 't1', pairingStatus: 'CANDIDATE' });
     const tex = blankEntry({ id: 't1', name: 'm_gswd08_tex', type: 'texture' });
     const verified = setPairingStatus([model, tex], 'm1', 'VERIFIED');
     expect(verified[0].pairingStatus).toBe('VERIFIED');
+    // P1-A trust boundary: parsing the export downgrades the VERIFIED
+    // claim (a JSON field is forgeable); merging back into the catalog
+    // that holds the local human verification retains it.
     const roundTripped = parseCatalogOrManifest(JSON.parse(JSON.stringify(exportCatalog(verified))));
     expect(roundTripped.ok).toBe(true);
-    expect(roundTripped.entries.find((e) => e.id === 'm1')!.pairingStatus).toBe('VERIFIED');
+    expect(roundTripped.entries.find((e) => e.id === 'm1')!.pairingStatus).toBe('CANDIDATE');
+    const merged = mergeCatalog(verified, roundTripped.entries);
+    expect(merged.find((e) => e.id === 'm1')!.pairingStatus).toBe('VERIFIED');
   });
 
   it('manifest-declared pairing without status becomes CANDIDATE, not VERIFIED', () => {

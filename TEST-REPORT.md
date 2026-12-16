@@ -64,3 +64,13 @@
 
 見 README「已知限制」：.gltf 外部資源、DDS 非 DXT 格式只記 metadata、配對套圖係辨認輔助、
 本機儲存綁瀏覽器/profile/origin、未真機驗證。
+
+## P1 安全修復（2026-12-16，本次變更重跑）
+
+- Fail-before：新 regression tests 對舊 code 10 fail / 43 pass。
+- `npm test`：**63/63 passed**（41 既有 + 22 新增 trust-boundary/html-escape）。
+- `npm run build`：exit 0。
+- `node scripts/verify-security.mjs`（port 4179）：**13/13 passed** — 偽造 CONFIRMED/VERIFIED 降級＋警告、XSS payload 只作文字（無元素/屬性/執行）、搜尋＋點擊選取正常、本機 CONFIRMED 再匯入保留。
+- `node scripts/verify.mjs`：**27/27 passed**，零 console/page error。
+- 未測：用戶 Windows/Dell 真機、真 M009 manifest、非 Chromium 瀏覽器。限制：全新空目錄匯入唔保留 CONFIRMED/VERIFIED，要人手再確認（見 docs/LIMITATIONS-AND-UNTESTED.md）。
+- 待獨立審核，P1 未宣告正式關閉。

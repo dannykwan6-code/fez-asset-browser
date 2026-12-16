@@ -54,6 +54,18 @@ import {
   sampleTexture,
 } from './samples';
 import { Viewer, texturePreviewPlane, type ViewPreset } from './viewer';
+import {
+  TYPE_LABEL,
+  assetCardHtml,
+  autotestItemHtml,
+  badgesHtml,
+  compareRowHtml,
+  escapeHtml,
+  metaRowHtml,
+  optionHtml,
+  tagChipHtml,
+  versionRowHtml,
+} from './html';
 
 /* ---------------- state ---------------- */
 
@@ -91,39 +103,6 @@ function setStatus(message: string, isError = false): void {
   bar.classList.toggle('error', isError);
 }
 
-const TYPE_LABEL: Record<AssetType, string> = {
-  character: '角色',
-  weapon: '武器',
-  texture: '貼圖',
-  unknown: '未分類',
-};
-
-function badgesHtml(e: AssetEntry): string {
-  const parts: string[] = [];
-  parts.push(`<span class="badge">${TYPE_LABEL[e.type]}</span>`);
-  parts.push(
-    `<span class="badge ${e.identityStatus.toLowerCase()}">${e.identityStatus}${
-      e.identityStatus === 'CONFIRMED' ? '（用戶確認）' : ''
-    }</span>`,
-  );
-  if (e.sample) parts.push('<span class="badge sample">SAMPLE_NOT_FEZ 範例</span>');
-  else if (!e.hasFile) parts.push('<span class="badge nofile">等待檔案</span>');
-  else parts.push(`<span class="badge">${e.format ?? '檔案已附加'}</span>`);
-  if (e.dxtFormat) parts.push(`<span class="badge">${e.dxtFormat}</span>`);
-  if (e.pairedTextureId) {
-    parts.push(`<span class="badge pairing-${e.pairingStatus.toLowerCase()}">配對 ${e.pairingStatus}</span>`);
-  }
-  if (e.versions.length > 1) parts.push(`<span class="badge">v${e.currentVersion}/${e.versions.length} 版</span>`);
-  if (e.favorite) parts.push('<span class="badge fav">★ 收藏</span>');
-  return parts.join('');
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
-}
-
 /* ---------------- catalog list ---------------- */
 
 function renderSourceFilter(): void {
@@ -131,9 +110,7 @@ function renderSourceFilter(): void {
   const current = filter.source;
   select.innerHTML =
     '<option value="all">全部</option>' +
-    distinctSources(entries)
-      .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
-      .join('');
+    distinctSources(entries).map((src) => optionHtml(src, src)).join('');
   select.value = distinctSources(entries).includes(current) ? current : 'all';
   filter.source = select.value;
 }
@@ -146,16 +123,7 @@ function renderList(): void {
     `（已有檔案 ${entries.filter((e) => e.hasFile).length} · 等待檔案 ${
       entries.filter((e) => !e.hasFile && !e.sample).length
     } · 收藏 ${entries.filter((e) => e.favorite).length}）`;
-  $('catalog-list').innerHTML = visible
-    .map(
-      (e) => `
-      <button class="asset-card ${e.id === selectedId ? 'selected' : ''}" data-id="${e.id}">
-        <div class="card-name">${e.favorite ? '★ ' : ''}${escapeHtml(e.name)}</div>
-        <div class="card-sub">${escapeHtml(e.originalFilename ?? '（未有檔案）')} · ${escapeHtml(e.source)}</div>
-        <div class="badges">${badgesHtml(e)}</div>
-      </button>`,
-    )
-    .join('');
+  $('catalog-list').innerHTML = visible.map((e) => assetCardHtml(e, e.id === selectedId)).join('');
   document.querySelectorAll<HTMLButtonElement>('.asset-card').forEach((card) => {
     card.addEventListener('click', () => selectEntry(card.dataset.id!));
   });
@@ -337,10 +305,6 @@ async function thumbnailUrl(entry: AssetEntry): Promise<string | null> {
   return url;
 }
 
-function metaRow(label: string, value: string, mono = false): string {
-  return `<tr><th>${label}</th><td class="${mono ? 'mono' : ''}">${escapeHtml(value)}</td></tr>`;
-}
-
 async function renderInspector(): Promise<void> {
   const e = selected();
   $('inspector-empty').hidden = e !== null;
@@ -350,25 +314,25 @@ async function renderInspector(): Promise<void> {
   $('insp-badges').innerHTML = `<div class="badges">${badgesHtml(e)}</div>`;
 
   const rows: string[] = [];
-  rows.push(metaRow('原始檔名', e.originalFilename ?? '（等待檔案）'));
-  rows.push(metaRow('來源', e.source));
-  rows.push(metaRow('身份狀態', e.identityStatus + (e.identityStatus === 'CONFIRMED' ? '（用戶確認）' : '（未確認，勿當定案）')));
-  rows.push(metaRow('格式', e.format ?? '—'));
-  if (e.dxtFormat) rows.push(metaRow('DDS 壓縮', e.dxtFormat));
-  if (e.width || e.height) rows.push(metaRow('尺寸', `${e.width ?? '?'} × ${e.height ?? '?'} px`));
-  rows.push(metaRow('檔案大小', formatBytes(e.sizeBytes)));
-  rows.push(metaRow('原始 SHA-256', e.originalSha256 ?? 'UNKNOWN（未提供）', true));
-  rows.push(metaRow('轉換檔 SHA-256', e.derivativeSha256 ?? '（未有檔案）', true));
-  rows.push(metaRow('衍生自 derived-from', e.derivedFrom ?? 'UNKNOWN'));
-  rows.push(metaRow('轉換工具', e.conversionTool ? `${e.conversionTool}${e.conversionVersion ? ' ' + e.conversionVersion : ''}` : 'UNKNOWN'));
-  if (e.pairedTextureId) rows.push(metaRow('配對狀態', e.pairingStatus));
-  if (e.versions.length) rows.push(metaRow('目前版本', `v${e.currentVersion} / 共 ${e.versions.length} 版`));
+  rows.push(metaRowHtml('原始檔名', e.originalFilename ?? '（等待檔案）'));
+  rows.push(metaRowHtml('來源', e.source));
+  rows.push(metaRowHtml('身份狀態', e.identityStatus + (e.identityStatus === 'CONFIRMED' ? '（用戶確認）' : '（未確認，勿當定案）')));
+  rows.push(metaRowHtml('格式', e.format ?? '—'));
+  if (e.dxtFormat) rows.push(metaRowHtml('DDS 壓縮', e.dxtFormat));
+  if (e.width || e.height) rows.push(metaRowHtml('尺寸', `${e.width ?? '?'} × ${e.height ?? '?'} px`));
+  rows.push(metaRowHtml('檔案大小', formatBytes(e.sizeBytes)));
+  rows.push(metaRowHtml('原始 SHA-256', e.originalSha256 ?? 'UNKNOWN（未提供）', true));
+  rows.push(metaRowHtml('轉換檔 SHA-256', e.derivativeSha256 ?? '（未有檔案）', true));
+  rows.push(metaRowHtml('衍生自 derived-from', e.derivedFrom ?? 'UNKNOWN'));
+  rows.push(metaRowHtml('轉換工具', e.conversionTool ? `${e.conversionTool}${e.conversionVersion ? ' ' + e.conversionVersion : ''}` : 'UNKNOWN'));
+  if (e.pairedTextureId) rows.push(metaRowHtml('配對狀態', e.pairingStatus));
+  if (e.versions.length) rows.push(metaRowHtml('目前版本', `v${e.currentVersion} / 共 ${e.versions.length} 版`));
   if (e.type !== 'texture') {
-    rows.push(metaRow('部件數 parts', formatCount(e.partCount)));
-    rows.push(metaRow('頂點 vertices', formatCount(e.vertexCount)));
-    rows.push(metaRow('三角面 triangles', formatCount(e.triangleCount)));
+    rows.push(metaRowHtml('部件數 parts', formatCount(e.partCount)));
+    rows.push(metaRowHtml('頂點 vertices', formatCount(e.vertexCount)));
+    rows.push(metaRowHtml('三角面 triangles', formatCount(e.triangleCount)));
   }
-  rows.push(metaRow('本機檔案', e.sample ? '程序範例（無需檔案）' : e.hasFile ? '已儲存於 IndexedDB' : '未附加'));
+  rows.push(metaRowHtml('本機檔案', e.sample ? '程序範例（無需檔案）' : e.hasFile ? '已儲存於 IndexedDB' : '未附加'));
   $('insp-meta').innerHTML = rows.join('');
 
   const thumb = await thumbnailUrl(e);
@@ -395,19 +359,13 @@ async function renderInspector(): Promise<void> {
     const textures = entries.filter((t) => t.type === 'texture');
     pairing.innerHTML =
       '<option value="">（無配對貼圖）</option>' +
-      textures
-        .map((t) => `<option value="${t.id}">${escapeHtml(t.name)} [${t.identityStatus}]</option>`)
-        .join('');
+      textures.map((t) => optionHtml(t.id, `${t.name} [${t.identityStatus}]`)).join('');
     pairing.value = e.pairedTextureId ?? '';
   }
 
   $('tag-list').innerHTML =
-    e.tags
-      .map(
-        (t) =>
-          `<span class="tag-chip">${escapeHtml(t)}<button data-tag="${escapeHtml(t)}" title="移除標籤">×</button></span>`,
-      )
-      .join('') || '<span style="color:#77839c">（無標籤）</span>';
+    e.tags.map((t) => tagChipHtml(t)).join('') ||
+    '<span style="color:#77839c">（無標籤）</span>';
   document.querySelectorAll<HTMLButtonElement>('#tag-list button').forEach((btn) => {
     btn.addEventListener('click', () => {
       updateEntry(e.id, (cur) => removeTag(cur, btn.dataset.tag!));
@@ -427,14 +385,7 @@ async function renderInspector(): Promise<void> {
   if (!e.versions.length) {
     vlist.innerHTML = '<span style="color:#77839c">（未有檔案版本；附加檔案後會建立 v1）</span>';
   } else {
-    vlist.innerHTML = [...e.versions].reverse().map((v) => `
-      <div class="version-row ${v.version === e.currentVersion ? 'current' : ''}">
-        <strong>v${v.version}</strong>${v.version === e.currentVersion ? '（目前預覽）' : ''} · ${escapeHtml(v.filename)} · ${escapeHtml(v.format)} · ${formatBytes(v.sizeBytes)}<br>
-        匯入：${escapeHtml(new Date(v.importedAt).toLocaleString('zh-HK'))}<br>
-        <span class="mono">轉換檔 SHA-256 ${v.derivativeSha256}</span><br>
-        <button data-version-preview="${v.version}">預覽此版</button>
-        ${e.versions.length > 1 && v.version !== e.currentVersion ? `<button data-version-compare="${v.version}">與目前版並排比較</button>` : ''}
-      </div>`).join('');
+    vlist.innerHTML = [...e.versions].reverse().map((v) => versionRowHtml(v, e.currentVersion, e.versions.length)).join('');
     vlist.querySelectorAll<HTMLButtonElement>('[data-version-preview]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const vn = Number(btn.dataset.versionPreview);
@@ -525,10 +476,7 @@ function renderComparePickers(): void {
   ] as const) {
     const select = $<HTMLSelectElement>(id);
     select.innerHTML = models
-      .map(
-        (m) =>
-          `<option value="${m.id}">${escapeHtml(m.name)} [${m.identityStatus}]${m.hasFile || m.sample ? '' : '（等待檔案）'}</option>`,
-      )
+      .map((m) => optionHtml(m.id, `${m.name} [${m.identityStatus}]${m.hasFile || m.sample ? '' : '（等待檔案）'}`))
       .join('');
     if (current && models.some((m) => m.id === current)) select.value = current;
   }
@@ -544,13 +492,12 @@ function renderCompareStats(): void {
     wrap.textContent = '選擇兩個模型進行比較。';
     return;
   }
-  const row = (label: string, va: string, vb: string) =>
-    `<tr><th>${label}</th><td>${escapeHtml(va)}</td><td>${escapeHtml(vb)}</td></tr>`;
+  const row = compareRowHtml;
   const pairedName = (e: AssetEntry) => { const n = entryById(e.pairedTextureId)?.name; return n ? `${n} [${e.pairingStatus}]` : '（無）'; };
   wrap.innerHTML = `<table>
     <tr><th></th><td><strong>A · ${escapeHtml(a.name)}</strong></td><td><strong>B · ${escapeHtml(b.name)}</strong></td></tr>
     ${row('身份', a.identityStatus, b.identityStatus)}
-    ${row('分類', TYPE_LABEL[a.type], TYPE_LABEL[b.type])}
+    ${row('分類', TYPE_LABEL[a.type] ?? '未分類', TYPE_LABEL[b.type] ?? '未分類')}
     ${row('來源', a.source, b.source)}
     ${row('原始檔名', a.originalFilename ?? '（等待檔案）', b.originalFilename ?? '（等待檔案）')}
     ${row('格式', a.format ?? '—', b.format ?? '—')}
@@ -635,10 +582,12 @@ async function importFiles(
           continue;
         }
         const before = entries.length;
-        entries = mergeCatalog(entries, result.entries);
+        const mergeWarnings: string[] = [];
+        entries = mergeCatalog(entries, result.entries, mergeWarnings);
+        const warnings = [...result.errors, ...mergeWarnings];
         summary.messages.push(
           `已匯入目錄/manifest「${file.name}」：${result.entries.length} 條（目錄 ${before} → ${entries.length} 條）` +
-            (result.errors.length ? `；警告：${result.errors.join('；')}` : ''),
+            (warnings.length ? `；警告：${warnings.join('；')}` : ''),
         );
         summary.updated.push(...result.entries);
         continue;
@@ -1144,8 +1093,46 @@ async function runAutotest(): Promise<AutotestResult[]> {
       `A=${entryById(compareAId)?.name} B=${entryById(compareBId)?.name}`);
     await setCompareMode(false);
 
-    // 10. Export JSON → wipe → re-import: everything restored.
+    // 9b. Forged CONFIRMED/VERIFIED + XSS payload manifest: statuses are
+    //     downgraded (external JSON cannot prove human confirmation) and
+    //     payload strings render as text, creating no element/handler.
+    const forged = new File([JSON.stringify({
+      entries: [{
+        id: 'x" onerror="window.__xss=1', name: '<img src=x onerror="window.__xss=1">',
+        type: 'weapon', identityStatus: 'CONFIRMED', pairingStatus: 'VERIFIED',
+        pairedTextureId: 'tex-x', format: '<script>window.__xss=1</script>',
+        dxtFormat: '<svg onload="window.__xss=1">', hasFile: true,
+        source: '"><svg onload="window.__xss=1">', tags: ['"><img src=x onerror="window.__xss=1">'],
+      }, { id: 'tex-x', name: 'tex-x', type: 'texture' }],
+    })], 'forged-manifest.json', { type: 'application/json' });
+    const forgedSummary = await importFiles([forged]);
+    const forgedEntry = entries.find((e) => e.id.startsWith('x"'))!;
+    check('偽造 CONFIRMED/VERIFIED 被降級 CANDIDATE 並有警告',
+      forgedEntry?.identityStatus === 'CANDIDATE' && forgedEntry?.pairingStatus === 'CANDIDATE' &&
+        forgedSummary.messages.join(' ').includes('not trusted'),
+      `identity=${forgedEntry?.identityStatus} pairing=${forgedEntry?.pairingStatus}`);
+    selectEntry(forgedEntry.id);
+    await new Promise((r) => setTimeout(r, 300));
+    const injected = document.querySelector(
+      '#catalog-list img, #catalog-list script, #catalog-list svg, ' +
+      '#inspector-panel img[src="x"], #inspector-panel script, #inspector-panel svg');
+    check('惡意 manifest 字串只作文字顯示（無注入元素/事件）',
+      !injected && !(window as unknown as Record<string, unknown>).__xss &&
+        ($('catalog-list').textContent ?? '').includes('<img'),
+      `injected=${injected?.tagName ?? 'none'} xss=${String((window as unknown as Record<string, unknown>).__xss)}`);
+    entries = entries.filter((e) => e.id !== forgedEntry.id && e.id !== 'tex-x');
+    persist();
+    renderAll(true);
+
+    // 10. Export JSON → re-import into the SAME catalog keeps the local
+    //     human VERIFIED (trust rests on the existing local record);
+    //     wipe → re-import restores metadata but VERIFIED is downgraded
+    //     to CANDIDATE (fresh catalog has no local confirmation to match).
     const exported = exportJsonText();
+    await importFiles([new File([exported], 'fez-asset-catalog.json', { type: 'application/json' })]);
+    check('匯出再匯入同一目錄：本機 VERIFIED 保留',
+      entryById(model.id)?.pairingStatus === 'VERIFIED',
+      `pairing=${entryById(model.id)?.pairingStatus}`);
     const countBefore = entries.length;
     entries = [];
     persist();
@@ -1154,9 +1141,9 @@ async function runAutotest(): Promise<AutotestResult[]> {
     const restoredModel = entries.find((e) => e.name === 'autotest-model');
     const restoredCand = entries.find((e) => e.name === 'm_gswd08');
     const restoredAxe = entries.find((e) => e.name === 'm_gaxe44');
-    check('匯出 JSON → 清空 → 重新匯入還原',
+    check('匯出 JSON → 清空 → 重新匯入還原（VERIFIED 降級 CANDIDATE 待人手再確認）',
       entries.length === countBefore && !!restoredModel?.favorite &&
-        restoredModel.tags.includes('autotest-tag') && restoredModel.pairingStatus === 'VERIFIED' &&
+        restoredModel.tags.includes('autotest-tag') && restoredModel.pairingStatus === 'CANDIDATE' &&
         restoredModel.versions.length === 2,
       `count ${countBefore}→${entries.length} fav=${restoredModel?.favorite} pairing=${restoredModel?.pairingStatus} versions=${restoredModel?.versions.length}`);
     check('還原後來源/身份/原始與轉換 SHA 分離保留',
@@ -1191,9 +1178,7 @@ async function runAutotest(): Promise<AutotestResult[]> {
 
   const panel = $('autotest-panel');
   panel.hidden = false;
-  $('autotest-results').innerHTML = results
-    .map((r) => `<li class="${r.pass ? 'pass' : 'fail'}">${r.pass ? '✓' : '✗'} ${escapeHtml(r.name)} — ${escapeHtml(r.detail)}</li>`)
-    .join('');
+  $('autotest-results').innerHTML = results.map((r) => autotestItemHtml(r)).join('');
   (window as unknown as Record<string, unknown>).__AUTOTEST__ = results;
   (window as unknown as Record<string, unknown>).__AUTOTEST_DONE__ = true;
   return results;

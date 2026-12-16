@@ -28,6 +28,15 @@ unconfirmed; nothing here is invented.
   multi-user collaboration. Catalog JSON export contains metadata only, not
   file bodies; original GLB/PNG files must be backed up separately.
 
+- **Import trust boundary (P1-A repair, 2026-12-16):** CONFIRMED/VERIFIED in an
+  imported JSON file are claims, not proof. They are downgraded to CANDIDATE
+  with a warning and retained only against a matching existing locally-confirmed
+  entry. Importing an export into a fresh empty catalog / new browser profile
+  therefore loses CONFIRMED/VERIFIED until a human re-confirms; this is
+  unavoidable without a forgeable in-file marker. Local re-import into the
+  catalog that holds the human confirmation retains both states, and import
+  never lowers a local confirmation (only explicit in-app action does).
+
 ## Untested / unconfirmed
 
 - **Not verified on the user's Windows/Dell machine** (prior delivery evidence,
