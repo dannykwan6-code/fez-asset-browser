@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗂</text></svg>" />
+    <title>MUSE-06 — FEZ Asset Browser 原始素材瀏覽器</title>
+  </head>
+  <body>
+    <header id="topbar">
+      <div class="title-block">
+        <h1>MUSE-06 · FEZ Asset Browser</h1>
+        <p>原始素材瀏覽 / 分類 / 比較 — 身份永不猜測，UNKNOWN / CANDIDATE 直至用戶確認</p>
+      </div>
+      <div class="top-actions">
+        <button id="btn-import" class="primary">⬆ 匯入檔案（GLB / PNG / DDS / manifest）</button>
+        <button id="btn-export-json">匯出目錄 JSON</button>
+        <button id="btn-export-csv">匯出 CSV</button>
+        <button id="btn-compare" aria-pressed="false">⇄ 比較模式</button>
+      </div>
+      <input id="file-picker" type="file" multiple hidden
+        accept=".glb,.gltf,.png,.jpg,.jpeg,.webp,.dds,.json" />
+      <input id="attach-picker" type="file" hidden
+        accept=".glb,.gltf,.png,.jpg,.jpeg,.webp,.dds" />
+    </header>
+
+    <main id="layout">
+      <!-- Left: catalog -->
+      <aside id="catalog-panel">
+        <nav id="tabs" role="tablist">
+          <button data-tab="all" class="tab active">全部</button>
+          <button data-tab="character" class="tab">角色</button>
+          <button data-tab="weapon" class="tab">武器</button>
+          <button data-tab="texture" class="tab">貼圖</button>
+          <button data-tab="favorite" class="tab">★ 收藏</button>
+        </nav>
+        <input id="search" type="search" placeholder="搜尋名稱 / 檔名 / 標籤 / SHA / 來源…" />
+        <div class="filter-row">
+          <label>身份
+            <select id="filter-identity">
+              <option value="all">全部</option>
+              <option value="UNKNOWN">UNKNOWN</option>
+              <option value="CANDIDATE">CANDIDATE</option>
+              <option value="CONFIRMED">CONFIRMED（用戶確認）</option>
+            </select>
+          </label>
+          <label>來源
+            <select id="filter-source"><option value="all">全部</option></select>
+          </label>
+          <label class="check"><input id="filter-hasfile" type="checkbox" /> 只看已有檔案</label>
+        </div>
+        <div id="catalog-count"></div>
+        <div id="catalog-list"></div>
+        <details id="pending-note">
+          <summary>M009 待到達素材（14 組 MDL/TEX 候選）</summary>
+          <p id="pending-note-text"></p>
+        </details>
+      </aside>
+
+      <!-- Centre: viewport(s) -->
+      <section id="stage-panel">
+        <div id="stage-toolbar">
+          <span class="toolbar-label">視角</span>
+          <button data-view="iso" class="view-btn">等角</button>
+          <button data-view="front" class="view-btn">正面</button>
+          <button data-view="side" class="view-btn">側面</button>
+          <button data-view="top" class="view-btn">俯視</button>
+          <label class="check"><input id="wireframe" type="checkbox" /> 線框</label>
+          <label class="check" id="sync-wrap" hidden><input id="sync-camera" type="checkbox" checked /> 同步鏡頭</label>
+          <span id="compare-pickers" hidden>
+            <label>A <select id="compare-a"></select></label>
+            <label>B <select id="compare-b"></select></label>
+          </span>
+          <span class="spacer"></span>
+          <span class="hint">拖放檔案到此處匯入 · 左鍵旋轉 · 滾輪縮放 · 右鍵平移</span>
+        </div>
+        <div id="viewports">
+          <div class="viewport-pane" id="pane-a">
+            <div class="pane-label" id="label-a">—</div>
+            <div class="viewport" id="viewport-a"></div>
+            <div class="pane-empty" id="empty-a" hidden></div>
+          </div>
+          <div class="viewport-pane" id="pane-b" hidden>
+            <div class="pane-label" id="label-b">—</div>
+            <div class="viewport" id="viewport-b"></div>
+            <div class="pane-empty" id="empty-b" hidden></div>
+          </div>
+        </div>
+        <div id="compare-stats" hidden></div>
+        <div id="status-bar" role="status"></div>
+      </section>
+
+      <!-- Right: inspector -->
+      <aside id="inspector-panel">
+        <h2>檢視器 Inspector</h2>
+        <div id="inspector-empty">喺左邊揀一個素材。</div>
+        <div id="inspector" hidden>
+          <div id="insp-thumb-wrap" hidden><img id="insp-thumb" alt="貼圖縮圖" /></div>
+          <h3 id="insp-name"></h3>
+          <div id="insp-badges"></div>
+          <table id="insp-meta"></table>
+
+          <div class="insp-actions">
+            <button id="btn-favorite">☆ 收藏</button>
+            <button id="btn-attach">📎 附加檔案到此條目</button>
+            <button id="btn-delete" class="danger">刪除條目</button>
+          </div>
+
+          <label class="field">身份狀態（只有用戶可以確認）
+            <select id="insp-identity">
+              <option value="UNKNOWN">UNKNOWN — 未知</option>
+              <option value="CANDIDATE">CANDIDATE — 候選（未確認）</option>
+              <option value="CONFIRMED">CONFIRMED — 用戶已確認</option>
+            </select>
+          </label>
+          <label class="field">分類
+            <select id="insp-type">
+              <option value="character">角色 character</option>
+              <option value="weapon">武器 weapon</option>
+              <option value="texture">貼圖 texture</option>
+              <option value="unknown">未分類 unknown</option>
+            </select>
+          </label>
+          <label class="field" id="pairing-field">配對貼圖（模型 ↔ 貼圖）
+            <select id="insp-pairing"></select>
+          </label>
+          <div id="paired-models"></div>
+          <label class="field" id="pairing-status-field">配對狀態（名稱相似永遠唔等於已驗證）
+            <select id="insp-pairing-status">
+              <option value="UNKNOWN">UNKNOWN — 未知</option>
+              <option value="CANDIDATE">CANDIDATE — 候選配對（未驗證）</option>
+              <option value="VERIFIED">VERIFIED — 用戶親自驗證</option>
+            </select>
+          </label>
+          <div class="insp-actions">
+            <button id="btn-verify-pairing">✓ 我已親自核對，標記配對 VERIFIED</button>
+            <button id="btn-suggest-pairing">按名稱相似建議配對（只會係 CANDIDATE）</button>
+          </div>
+
+          <fieldset id="provenance-box">
+            <legend>轉換來源 Provenance（原始 vs 轉換檔）</legend>
+            <label class="field">原始檔案 SHA-256（MDL/TEX/PAK；只可由 manifest/用戶填，唔會用轉換檔 hash 代替）
+              <input id="insp-original-sha" type="text" placeholder="UNKNOWN（未提供）" spellcheck="false" />
+            </label>
+            <label class="field">衍生自 derived-from（原始條目/檔名）
+              <input id="insp-derived-from" type="text" placeholder="UNKNOWN" />
+            </label>
+            <label class="field">轉換工具 conversion tool
+              <input id="insp-conversion-tool" type="text" placeholder="UNKNOWN（唔好估）" />
+            </label>
+            <label class="field">轉換工具版本
+              <input id="insp-conversion-version" type="text" placeholder="UNKNOWN" />
+            </label>
+          </fieldset>
+
+          <div class="field">
+            <span>版本歷史（重複匯入唔會覆蓋舊版）</span>
+            <div id="version-list"></div>
+          </div>
+
+          <div class="field">
+            <span>自訂標籤</span>
+            <div id="tag-list"></div>
+            <div class="tag-add">
+              <input id="tag-input" type="text" placeholder="新標籤，Enter 加入" />
+              <button id="btn-add-tag">加入</button>
+            </div>
+          </div>
+
+          <label class="field">備註
+            <textarea id="insp-note" rows="3"></textarea>
+          </label>
+        </div>
+        <footer id="inspector-footer">
+          <p>範例素材標示 SAMPLE_NOT_FEZ，唔係 FEZ 素材。原始 .pak/.mdl/.tex 請先經 M009 解碼再匯入；本工具不破解、不猜身份。</p>
+          <button id="btn-reset">重置為種子目錄（清除本機目錄）</button>
+        </footer>
+      </aside>
+    </main>
+
+    <div id="drop-overlay" hidden>放開以匯入檔案</div>
+    <div id="autotest-panel" hidden>
+      <h2>Autotest 結果</h2>
+      <ol id="autotest-results"></ol>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

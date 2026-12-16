@@ -1,0 +1,125 @@
+{
+  "results": [
+    {
+      "name": "seed catalog loaded",
+      "pass": true,
+      "detail": "entries=9"
+    },
+    {
+      "name": "inspector labels original vs derivative SHA separately",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "candidate identity shown CANDIDATE",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "favorite + tag survive REAL page reload",
+      "pass": true,
+      "detail": "fav=true tags=M009,awaiting-file,reload-test-tag"
+    },
+    {
+      "name": "autotest: 匯入 GLB 模型",
+      "pass": true,
+      "detail": "parts=6 tris=692 errors="
+    },
+    {
+      "name": "autotest: 轉換檔 SHA 已記錄、原始 SHA 仍 UNKNOWN（分離）",
+      "pass": true,
+      "detail": "derivative=4ff98da913ed… original=null"
+    },
+    {
+      "name": "autotest: 模型 3D 預覽有內容",
+      "pass": true,
+      "detail": "viewerA.hasContent"
+    },
+    {
+      "name": "autotest: 匯入 PNG 貼圖（尺寸正確）",
+      "pass": true,
+      "detail": "256×256"
+    },
+    {
+      "name": "autotest: 匯入 DDS 貼圖（DXT5 header）",
+      "pass": true,
+      "detail": "DXT5 64×32"
+    },
+    {
+      "name": "autotest: DDS 貼圖預覽有內容",
+      "pass": true,
+      "detail": "decoded DXT5 plane"
+    },
+    {
+      "name": "autotest: 名稱相似自動配對 = CANDIDATE（唔係 VERIFIED）",
+      "pass": true,
+      "detail": "paired=autotest-model_tex status=CANDIDATE"
+    },
+    {
+      "name": "autotest: 附加轉換檔到候選：身份保持 CANDIDATE",
+      "pass": true,
+      "detail": "identity=CANDIDATE source=M009 (Antigravity) — 已附加轉換檔 m_gswd08.glb"
+    },
+    {
+      "name": "autotest: 候選原始 SHA 仍 UNKNOWN、derived-from 已記錄",
+      "pass": true,
+      "detail": "original=null derivedFrom=m_gswd08 tool=UNKNOWN"
+    },
+    {
+      "name": "autotest: Manifest 原始 SHA 與轉換來源分開記錄",
+      "pass": true,
+      "detail": "original=aaaaaaaa… derivative=null tool=M009-extractor autotest-1"
+    },
+    {
+      "name": "autotest: 同名不同內容匯入 → v2，舊版保留",
+      "pass": true,
+      "detail": "versions=v1:4ff98da9, v2:5873238b"
+    },
+    {
+      "name": "autotest: 相同內容再匯入 → 去重，唔加版本",
+      "pass": true,
+      "detail": "versions=2"
+    },
+    {
+      "name": "autotest: 搜尋及篩選",
+      "pass": true,
+      "detail": "query gswd=2, weapon+CANDIDATE=3"
+    },
+    {
+      "name": "autotest: 收藏/標籤/配對/版本 reload 後保留（localStorage 重讀）",
+      "pass": true,
+      "detail": "fav=true tags=autotest-tag pairing=VERIFIED versions=2"
+    },
+    {
+      "name": "autotest: 比較模式兩個 3D 視窗",
+      "pass": true,
+      "detail": "A=autotest-model B=m_gswd08"
+    },
+    {
+      "name": "autotest: 匯出 JSON → 清空 → 重新匯入還原",
+      "pass": true,
+      "detail": "count 12→12 fav=true pairing=VERIFIED versions=2"
+    },
+    {
+      "name": "autotest: 還原後來源/身份/原始與轉換 SHA 分離保留",
+      "pass": true,
+      "detail": "m_gswd08=CANDIDATE/M009 (Antigravity) — 已附加轉換檔 m_gswd08.glb m_gaxe44 original=aaaaaaaa…"
+    },
+    {
+      "name": "autotest: 原始 .pak 被拒絕（不破解）",
+      "pass": true,
+      "detail": "「evil.pak」是原始 FEZ 容器/格式 (.pak)。本工具不破解 PAK、也不猜測 M009 的解碼方式。請先"
+    },
+    {
+      "name": "autotest: CSV 含 originalSha256/derivativeSha256/pairingStatus 欄",
+      "pass": true,
+      "detail": "id,name,originalFilename,type,identityStatus,source,favorite,tags,originalSha256…"
+    },
+    {
+      "name": "zero console/page errors",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}
