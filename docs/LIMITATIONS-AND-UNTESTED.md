@@ -36,6 +36,14 @@ unconfirmed; nothing here is invented.
   unavoidable without a forgeable in-file marker. Local re-import into the
   catalog that holds the human confirmation retains both states, and import
   never lowers a local confirmation (only explicit in-app action does).
+  Retention requires no identity conflict (same name, same sample flag, no
+  conflicting `originalSha256`) and, for VERIFIED, the same paired texture;
+  on identity conflict neither CONFIRMED nor VERIFIED is retained and local
+  file attachment/versions/hashes are not inherited by the conflicting record.
+  Note: `localStorage` is a same-origin trust store, not cryptographic proof
+  against arbitrary same-origin script execution or manual storage tampering.
+  This boundary defends against imported-manifest claims; it is not a
+  security boundary against a compromised origin or browser profile.
 
 ## Untested / unconfirmed
 
@@ -47,3 +55,7 @@ unconfirmed; nothing here is invented.
 - Behaviour with very large models/textures, IndexedDB quota exhaustion, and
   non-Chromium browsers: unconfirmed — no evidence in README/TEST-REPORT.
 - Long-term storage durability across browser updates: unconfirmed.
+- UI: **NOT TESTED MANUALLY** for the P1 repair (director review,
+  2026-12-16). XSS payload coverage is representative, not an exhaustive
+  corpus; the director's source review found no obvious unescaped
+  `innerHTML` sink, which is a review finding, not proof of absence.

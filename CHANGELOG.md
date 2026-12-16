@@ -26,6 +26,13 @@
   with forged-status and XSS-payload checks. Pending independent review; the
   P1 items are not declared formally closed.
 
+- Round 2 (director REQUEST CHANGES, PR #1 review 7761607418): VERIFIED
+  retention in `mergeCatalog()` is now gated on no identity conflict as well
+  as the same paired texture; a conflicting incoming record no longer falls
+  back to the local paired texture or inherits local file attachment,
+  versions, or hashes. +4 unit tests (67/67), browser verify-security 13/13
+  and verify 27/27 rerun. Still pending independent re-review.
+
 ## 0.1.0 — 2026-12-16 (initial public archive)
 
 - Initial archive entry for MUSE-06 Asset Browser (`fez-asset-browser`), version 0.1.0 as declared in `package.json`.

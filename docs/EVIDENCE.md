@@ -127,6 +127,36 @@ recognition aid only, persistence bound to browser/profile/origin, no cloud sync
   rewrite, to avoid UI refactor; every interpolation is escaped and pinned
   by `tests/html-escape.test.ts`.
 
+### Round 2 — director REQUEST CHANGES fix (2026-12-16, PR #1 review 7761607418)
+
+- Implemented: `mergeCatalog()` VERIFIED retention is now gated on
+  `!identityConflict` as well as the same paired texture. Adjacent-branch
+  audit: the keep-local-pairing branch is gated the same way, the
+  paired-texture fallback to the local texture no longer applies on identity
+  conflict, and a conflicting incoming record no longer inherits local
+  `hasFile`, versions, `currentVersion`, original/derivative hashes, or
+  attached-file source provenance.
+- Unit-tested (this round): fail-before — the 3 new conflict regression
+  tests (conflicting originalSha256 + omitted pairedTextureId; conflicting
+  name + same id/texture; conflicting sample + same id/texture) failed on
+  the PR head code, **3 failed / 63 passed**, each retaining VERIFIED.
+  After the fix `npm test` — exit 0, **67 passed (67)**, 4 files
+  (63 prior + 4 new, incl. no-inheritance of local file/versions/hashes).
+  Negative controls retained: no-conflict same-texture VERIFIED/CONFIRMED
+  still preserved; normal candidate import unchanged.
+- Browser-tested (this round, headless Chromium, production build):
+  `npm run build` exit 0; `node scripts/verify-security.mjs` **13/13**;
+  `node scripts/verify.mjs` **27/27**, zero console/page errors.
+- Manually verified: none. UI **NOT TESTED MANUALLY**.
+- Not tested: user's Windows/Dell machine; real M009 manifests/assets;
+  non-Chromium browsers. Director source review found no obvious unescaped
+  `innerHTML` sink (P1-B); payload coverage remains representative, not
+  exhaustive.
+- Limitations: `localStorage` is a same-origin trust store, not
+  cryptographic proof against same-origin script execution or manual
+  storage tampering; the boundary is against imported-manifest claims, not
+  a compromised origin/profile. Fresh-empty-catalog limitation unchanged.
+
 ## NOT UPLOADED binary inventory
 
 The following binary files exist in the local source directory but are excluded

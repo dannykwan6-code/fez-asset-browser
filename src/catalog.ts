@@ -611,8 +611,14 @@ export function parseCatalogOrManifest(data: unknown): ValidationResult {
  *    conflicting originalSha256). Import never lowers a local human
  *    confirmation; only an explicit in-app user action can do that.
  *  - The ONLY way a merged entry ends up VERIFIED is that the existing
- *    local entry already was VERIFIED for the SAME pairedTextureId.
- *    Verification never transfers to a different texture.
+ *    local entry already was VERIFIED for the SAME pairedTextureId AND
+ *    the incoming record does not conflict with its identity.
+ *    Verification never transfers to a different texture, and never
+ *    survives a name/sample/originalSha256 conflict — including when
+ *    pairedTextureId is omitted and would otherwise fall back to the
+ *    local texture. On identity conflict the merged entry also does
+ *    not inherit local file attachment, versions, or hashes: local
+ *    evidence must not be re-attributed to a conflicting identity.
  * Consequence (documented limitation): importing an export into a fresh
  * empty catalog cannot retain CONFIRMED/VERIFIED — there is no local
  * human-confirmation record to match against, and a marker inside the
@@ -659,21 +665,36 @@ export function mergeCatalog(
         (existing.originalSha256 !== null &&
           inc.originalSha256 !== null &&
           existing.originalSha256 !== inc.originalSha256);
-      if (existing.identityStatus === 'CONFIRMED' && identityConflict) {
+      if (
+        (existing.identityStatus === 'CONFIRMED' || existing.pairingStatus === 'VERIFIED') &&
+        identityConflict
+      ) {
         warnings.push(
-          `"${inc.name}": incoming record conflicts with the locally CONFIRMED entry "${existing.name}" ` +
-            '(name/sample/originalSha256 mismatch); CONFIRMED was NOT transferred.',
+          `"${inc.name}": incoming record conflicts with the locally confirmed entry "${existing.name}" ` +
+            '(name/sample/originalSha256 mismatch); CONFIRMED/VERIFIED were NOT transferred.',
         );
       }
       const identityStatus: IdentityStatus =
         existing.identityStatus === 'CONFIRMED' && !identityConflict ? 'CONFIRMED' : incIdentity;
-      const pairedTextureId = inc.pairedTextureId ?? existing.pairedTextureId;
+      // On identity conflict, do not fall back to the local paired texture:
+      // the local pairing (and its VERIFIED state) belongs to the local
+      // identity, not to this conflicting incoming record.
+      const pairedTextureId =
+        inc.pairedTextureId ?? (identityConflict ? null : existing.pairedTextureId);
       let pairingStatus: PairingStatus;
       if (!pairedTextureId) {
         pairingStatus = 'UNKNOWN';
-      } else if (existing.pairingStatus === 'VERIFIED' && pairedTextureId === existing.pairedTextureId) {
+      } else if (
+        !identityConflict &&
+        existing.pairingStatus === 'VERIFIED' &&
+        pairedTextureId === existing.pairedTextureId
+      ) {
         pairingStatus = 'VERIFIED';
-      } else if (inc.pairedTextureId === null && pairedTextureId === existing.pairedTextureId) {
+      } else if (
+        !identityConflict &&
+        inc.pairedTextureId === null &&
+        pairedTextureId === existing.pairedTextureId
+      ) {
         // Incoming record says nothing about pairing: keep the local state.
         pairingStatus = existing.pairingStatus;
       } else {
@@ -683,18 +704,31 @@ export function mergeCatalog(
         ...inc,
         id: existing.id,
         identityStatus,
-        hasFile: existing.hasFile,
+        // Local file evidence is not inherited by a conflicting identity.
+        hasFile: identityConflict ? false : existing.hasFile,
         // Keep the more specific provenance: an attached-file source beats
         // the generic "awaiting file" seed source, and vice versa.
         source:
-          existing.hasFile && inc.source === M009_SOURCE ? existing.source : inc.source,
+          !identityConflict && existing.hasFile && inc.source === M009_SOURCE
+            ? existing.source
+            : inc.source,
         pairedTextureId,
         pairingStatus,
-        // Never lose local versions or a known original hash on merge.
-        versions: existing.versions.length >= inc.versions.length ? existing.versions : inc.versions,
-        currentVersion: existing.hasFile ? existing.currentVersion : inc.currentVersion,
-        originalSha256: inc.originalSha256 ?? existing.originalSha256,
-        derivativeSha256: existing.hasFile ? existing.derivativeSha256 : inc.derivativeSha256,
+        // Never lose local versions or a known original hash on merge —
+        // unless the incoming identity conflicts, in which case local
+        // versions/hashes must not be re-attributed to it.
+        versions: identityConflict
+          ? inc.versions
+          : existing.versions.length >= inc.versions.length
+            ? existing.versions
+            : inc.versions,
+        currentVersion:
+          !identityConflict && existing.hasFile ? existing.currentVersion : inc.currentVersion,
+        originalSha256: identityConflict
+          ? inc.originalSha256
+          : (inc.originalSha256 ?? existing.originalSha256),
+        derivativeSha256:
+          !identityConflict && existing.hasFile ? existing.derivativeSha256 : inc.derivativeSha256,
       };
     } else {
       result.push({

@@ -153,6 +153,81 @@ describe('P1-A: trusted local data is preserved', () => {
     expect(warnings.join(' ')).toMatch(/conflict/i);
   });
 
+  it('conflicting original hash + omitted pairedTextureId retains neither CONFIRMED nor VERIFIED', () => {
+    // Director reproducer (PR #1 review 7761607418): pairedTextureId falls
+    // back to the local t1, so VERIFIED must be gated on !identityConflict,
+    // not only on the same texture.
+    const local = locallyConfirmed();
+    const warnings: string[] = [];
+    const parsed = parseCatalogOrManifest({
+      entries: [{ id: 'm1', name: 'm_gswd08', type: 'weapon', originalSha256: SHA_B }],
+    });
+    const merged = mergeCatalog(local, parsed.entries, warnings);
+    const m1 = merged.find((e) => e.id === 'm1')!;
+    expect(m1.identityStatus).not.toBe('CONFIRMED');
+    expect(m1.pairingStatus).not.toBe('VERIFIED');
+    expect(warnings.join(' ')).toMatch(/conflict/i);
+  });
+
+  it('conflicting name identity + same id and texture retains neither CONFIRMED nor VERIFIED', () => {
+    const local = locallyConfirmed();
+    const parsed = parseCatalogOrManifest({
+      entries: [
+        {
+          id: 'm1', name: 'm_totally_different', type: 'weapon',
+          pairedTextureId: 't1', pairingStatus: 'VERIFIED', identityStatus: 'CONFIRMED',
+        },
+      ],
+    });
+    const merged = mergeCatalog(local, parsed.entries);
+    const m1 = merged.find((e) => e.id === 'm1')!;
+    expect(m1.identityStatus).not.toBe('CONFIRMED');
+    expect(m1.pairingStatus).not.toBe('VERIFIED');
+  });
+
+  it('conflicting sample identity + same id and texture retains neither CONFIRMED nor VERIFIED', () => {
+    const local = locallyConfirmed();
+    const parsed = parseCatalogOrManifest({
+      entries: [
+        {
+          id: 'm1', name: 'm_gswd08', type: 'weapon', sample: true,
+          pairedTextureId: 't1', pairingStatus: 'VERIFIED', identityStatus: 'CONFIRMED',
+        },
+      ],
+    });
+    const merged = mergeCatalog(local, parsed.entries);
+    const m1 = merged.find((e) => e.id === 'm1')!;
+    expect(m1.identityStatus).not.toBe('CONFIRMED');
+    expect(m1.pairingStatus).not.toBe('VERIFIED');
+  });
+
+  it('identity conflict does not inherit local file attachment, versions or hashes', () => {
+    const local = locallyConfirmed().map((e) =>
+      e.id === 'm1'
+        ? {
+            ...e, hasFile: true, currentVersion: 1, derivativeSha256: SHA_B,
+            versions: [{
+              version: 1, filename: 'm_gswd08.glb', derivativeSha256: SHA_B,
+              sizeBytes: 10, format: 'GLB', importedAt: '2026-12-16T00:00:00.000Z',
+              blobKey: 'm1@v1', partCount: null, vertexCount: null, triangleCount: null,
+              width: null, height: null, dxtFormat: null,
+            }],
+          }
+        : e,
+    );
+    const parsed = parseCatalogOrManifest({
+      entries: [{ id: 'm1', name: 'm_gswd08', type: 'weapon', originalSha256: SHA_B }],
+    });
+    const merged = mergeCatalog(local, parsed.entries);
+    const m1 = merged.find((e) => e.id === 'm1')!;
+    expect(m1.identityStatus).not.toBe('CONFIRMED');
+    expect(m1.pairingStatus).not.toBe('VERIFIED');
+    expect(m1.pairedTextureId).toBeNull();
+    expect(m1.hasFile).toBe(false);
+    expect(m1.versions).toEqual([]);
+    expect(m1.derivativeSha256).toBeNull();
+  });
+
   it('localStorage restore (trusted local record) keeps CONFIRMED/VERIFIED/hasFile/versions', () => {
     const local = locallyConfirmed().map((e) =>
       e.id === 'm1'
